@@ -31,7 +31,26 @@ const collision_schemas = [_][]const u8{
     "enum E:byte { HTTP=0, Http=1 }",
     "table T { borrowMutable:int; }",
     "struct Location { borrowMutable:int; }",
+    "table T { toJson:int; }",
+    "struct Location { toJson:int; }",
 };
+
+test "generated native values format and allocate JSON" {
+    var table: generated.Temperature = .{ .value = 7 };
+    const formatter = table.toJson(.{});
+    table.value = 8;
+    try std.testing.expectFmt("{\"value\":7}", "{f}", .{formatter});
+
+    const allocator = std.testing.allocator;
+    const coordinates: generated.Coordinates = .{ .latitude = 1, .longitude = 2 };
+    const formatting: std.json.Stringify.Options = .{ .whitespace = .indent_2 };
+    const json = try coordinates.toJson(.{
+        .allocator = allocator,
+        .stringify_options = formatting,
+    });
+    defer allocator.free(json);
+    try std.testing.expectEqualStrings("{\n  \"latitude\": 1,\n  \"longitude\": 2\n}", json);
+}
 
 test "fresh Reading output builds verifies reads and mutates using only flatzz" {
     const Reading = generated.Reading;

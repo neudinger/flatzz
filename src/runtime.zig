@@ -151,6 +151,7 @@
 //! `AccessError`, in-place replacement uses `MutationError`, and recursive
 //! verification uses `VerifyError`.
 
+const std = @import("std");
 const table_view = @import("runtime/table_view.zig");
 const sequence = @import("runtime/sequence.zig");
 const table_builder = @import("runtime/table_builder.zig");
@@ -311,3 +312,21 @@ pub const vtable_entry_size = wire.vtable_entry_size;
 pub const vtable_header_size = wire.vtable_header_size;
 /// Required byte alignment for caller-owned builder storage, not every field's alignment.
 pub const storage_alignment = wire.storage_alignment;
+
+/// Render an acyclic native table or struct using Zig's JSON representation.
+/// Optional `stringify_options` takes `std.json.Stringify.Options`.
+/// With `allocator`, free the returned bytes with that allocator.
+/// Without it, use the result with `{f}` and keep referenced slices and children alive.
+pub fn toJson(self: anytype, options: anytype) if (@hasField(@TypeOf(options), "allocator"))
+    std.mem.Allocator.Error![]u8
+else
+    std.json.Formatter(switch (@typeInfo(@TypeOf(self))) {
+        .pointer => |pointer| pointer.child,
+        else => @TypeOf(self),
+    }) {
+    const formatting: std.json.Stringify.Options =
+        if (@hasField(@TypeOf(options), "stringify_options")) options.stringify_options else .{};
+    if (comptime @hasField(@TypeOf(options), "allocator"))
+        return std.json.Stringify.valueAlloc(options.allocator, self, formatting);
+    return std.json.fmt(if (@typeInfo(@TypeOf(self)) == .pointer) self.* else self, formatting);
+}

@@ -116,6 +116,7 @@ pub const Rocket = struct {
     pub const borrowMutable = Schema.borrowMutable;
     pub const verify = Schema.verify;
     pub const WriteOptions = runtime.WriteOptions;
+    pub const toJson = runtime.toJson;
 };
 ```
 
