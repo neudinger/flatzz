@@ -107,6 +107,7 @@ pub const Reading = struct {
     pub const update = Schema.update;
     pub const borrowMutable = Schema.borrowMutable;
     pub const verify = Schema.verify;
+    pub const toStruct = Schema.toStruct;
     pub const WriteOptions = runtime.WriteOptions;
     pub const toJson = runtime.toJson;
 };
@@ -131,6 +132,7 @@ pub const ReadingMessage = struct {
     pub const update = Schema.update;
     pub const borrowMutable = Schema.borrowMutable;
     pub const verify = Schema.verify;
+    pub const toStruct = Schema.toStruct;
     pub const WriteOptions = runtime.WriteOptions;
     pub const toJson = runtime.toJson;
 };
@@ -147,6 +149,7 @@ pub const Temperature = struct {
     pub const update = Schema.update;
     pub const borrowMutable = Schema.borrowMutable;
     pub const verify = Schema.verify;
+    pub const toStruct = Schema.toStruct;
     pub const WriteOptions = runtime.WriteOptions;
     pub const toJson = runtime.toJson;
 };

@@ -497,6 +497,8 @@ pub fn object(self: *Generator, value: reflection.Object) !zast.StructDeclaratio
             ordered[field_index - 1].*,
         ))) return error.InvalidSchema;
         if (field.deprecated) continue;
+        if (!value.is_struct and std.mem.eql(u8, field.name, "toStruct"))
+            return error.NameCollision;
         for (reserved_member_names ++ schema_aliases) |reserved| {
             if (std.mem.eql(u8, field.name, reserved)) return error.NameCollision;
         }
@@ -535,6 +537,11 @@ pub fn object(self: *Generator, value: reflection.Object) !zast.StructDeclaratio
                 try syntax.access(Syntax.identifier("Schema"), alias),
             );
         }
+        try self.appendBinding(
+            &members,
+            "toStruct",
+            try syntax.access(Syntax.identifier("Schema"), "toStruct"),
+        );
         try self.appendBinding(
             &members,
             "WriteOptions",

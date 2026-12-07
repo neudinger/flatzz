@@ -115,6 +115,7 @@ pub const Rocket = struct {
     pub const update = Schema.update;
     pub const borrowMutable = Schema.borrowMutable;
     pub const verify = Schema.verify;
+    pub const toStruct = Schema.toStruct;
     pub const WriteOptions = runtime.WriteOptions;
     pub const toJson = runtime.toJson;
 };
@@ -169,6 +170,19 @@ For nested struct mutation, see `Reading.borrowMutable(bytes, .location)` in the
 [generated Reading example](../example/generated/main.zig). `borrowMutable` is
 for structured fields, not scalar or string replacement. Mutable vector views
 preserve their element codec's access rules; scalar elements remain copied values.
+
+To print an entire table, deserialize the borrowed view into an owned native
+value first. Keep the decoded value alive through formatting.
+
+```zig
+const view = try Rocket.read(bytes);
+var decoded = try Rocket.toStruct(view, allocator);
+defer decoded.deinit();
+
+std.debug.print("{f}\n", .{decoded.value.toJson(.{})});
+const json = try decoded.value.toJson(.{ .allocator = allocator });
+defer allocator.free(json);
+```
 
 ## Complete runner
 
