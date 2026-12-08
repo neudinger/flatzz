@@ -92,34 +92,44 @@ const Decoder = struct {
             .string => try self.copyString(present),
             .structure => try present.read(),
             .table => |Child| try self.child(Child, present, depth),
-            .union_value => |Union| try self.unionValue(Union, present, depth),
-            .union_vector => |Union| try self.items(
-                Union.Value,
-                .{ .union_value = Union },
-                present,
-                depth,
-            ),
-            .vector => |Codec| try self.items(std.meta.Elem(Native), switch (Codec.kind) {
+            .union_value => |Union| switch (present) {
+                inline else => |payload, tag| @unionInit(
+                    Union.Value,
+                    @tagName(tag),
+                    switch (@field(Union.variants, @tagName(tag))) {
+                        .none => {},
+                        .string => try self.copyString(payload),
+                        .structure => try payload.read(),
+                        .table => |Child| try self.child(Child, payload, depth),
+                    },
+                ),
+            },
+            .vector, .union_vector => try self.vector(std.meta.Elem(Native), kind, present, depth),
+        };
+    }
+
+    fn vector(
+        self: *Decoder,
+        comptime Element: type,
+        comptime vector_kind: Kind,
+        view: anytype,
+        depth: usize,
+    ) Error![]const Element {
+        const element_kind: Kind = switch (vector_kind) {
+            .union_vector => |Union| .{ .union_value = Union },
+            .vector => |Codec| switch (Codec.kind) {
                 .scalar => .{ .scalar = Codec.Value },
                 .string => .string,
                 .structure => .{ .structure = Codec.Layout },
                 .table => .{ .table = Codec.Schema },
-            }, present, depth),
+            },
+            else => @compileError("expected a vector kind"),
         };
-    }
-
-    fn items(
-        self: *Decoder,
-        comptime Element: type,
-        comptime kind: Kind,
-        view: anytype,
-        depth: usize,
-    ) Error![]const Element {
         try self.charge(view.element_count, @sizeOf(Element));
         const result = try self.allocator.alloc(Element, view.element_count);
         for (result, 0..) |*element, index| {
-            try self.checkStringBudget(kind, view, index);
-            element.* = try self.fieldValue(Element, kind, try view.get(index), depth);
+            try self.checkStringBudget(element_kind, view, index);
+            element.* = try self.fieldValue(Element, element_kind, try view.get(index), depth);
         }
         return result;
     }
@@ -175,25 +185,5 @@ const Decoder = struct {
     fn copyString(self: *Decoder, bytes: []const u8) Error![]const u8 {
         try self.charge(bytes.len, 1);
         return self.allocator.dupe(u8, bytes);
-    }
-
-    fn unionValue(
-        self: *Decoder,
-        comptime Union: type,
-        view: anytype,
-        depth: usize,
-    ) Error!Union.Value {
-        return switch (view) {
-            inline else => |payload, tag| @unionInit(
-                Union.Value,
-                @tagName(tag),
-                switch (@field(Union.variants, @tagName(tag))) {
-                    .none => {},
-                    .string => try self.copyString(payload),
-                    .structure => try payload.read(),
-                    .table => |Child| try self.child(Child, payload, depth),
-                },
-            ),
-        };
     }
 };
