@@ -73,7 +73,7 @@ fn expectDecodedJson(
     });
 }
 
-test "generated toStruct owns decoded strings and checks lazy vector elements" {
+test "generated toStruct owns strings and bounds lazy vector reads" {
     const Reading = generated.Reading;
     const allocator = std.testing.allocator;
     const value: Reading = .{ .tags = &.{"tag"} };
@@ -84,6 +84,21 @@ test "generated toStruct owns decoded strings and checks lazy vector elements" {
     try std.testing.expectError(error.OutOfMemory, Reading.toStruct(view, failing.allocator()));
     var decoded = try Reading.toStruct(view, allocator);
     defer decoded.deinit();
+
+    const text = try view.tags.?.get(0);
+    const payload = @intFromPtr(text.ptr) - @intFromPtr(bytes.ptr);
+    const oversized = 64 * 1024 * 1024 + 1;
+    const expanded = try allocator.alloc(u8, payload + oversized + flatzz.string_terminator_size);
+    defer allocator.free(expanded);
+    @memset(expanded, 0);
+    @memcpy(expanded[0..bytes.len], bytes);
+    expanded[payload] = 0xff;
+    const prefix = expanded[payload - flatzz.sequence_length_size ..][0..flatzz.sequence_length_size];
+    inline for (.{ .{ 3, error.InvalidBuffer }, .{ oversized, error.WorkLimit } }) |case| {
+        std.mem.writeInt(u32, prefix, case[0], .little);
+        const borrowed = try Reading.read(expanded);
+        try std.testing.expectError(case[1], Reading.toStruct(borrowed, allocator));
+    }
 
     const start = view.tags.?.payload_start;
     std.mem.writeInt(u32, bytes[start..][0..flatzz.field_offset_size], 0, .little);
