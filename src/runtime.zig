@@ -151,6 +151,7 @@
 //! `AccessError`, in-place replacement uses `MutationError`, and recursive
 //! verification uses `VerifyError`.
 
+const json = @import("runtime/json.zig");
 const table_view = @import("runtime/table_view.zig");
 const sequence = @import("runtime/sequence.zig");
 const table_builder = @import("runtime/table_builder.zig");
@@ -311,3 +312,9 @@ pub const vtable_entry_size = wire.vtable_entry_size;
 pub const vtable_header_size = wire.vtable_header_size;
 /// Required byte alignment for caller-owned builder storage, not every field's alignment.
 pub const storage_alignment = wire.storage_alignment;
+
+/// Render an acyclic native table or struct using Zig's JSON representation.
+/// Optional `stringify_options` takes `std.json.Stringify.Options`.
+/// With `allocator`, free the returned bytes with that allocator.
+/// Without it, use the result with `{f}` and keep referenced slices and children alive.
+pub const toJson = json.toJson;

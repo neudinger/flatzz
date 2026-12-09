@@ -42,6 +42,7 @@ pub const Calibration = struct {
             .structure = types.Location.Layout,
         }, 2, 12),
     });
+    pub const toJson = runtime.toJson;
 };
 pub const Coordinates = struct {
     latitude: f32,
@@ -53,6 +54,7 @@ pub const Coordinates = struct {
         .latitude = runtime.ScalarMember(f32, 0),
         .longitude = runtime.ScalarMember(f32, 4),
     });
+    pub const toJson = runtime.toJson;
 };
 pub const Location = struct {
     coordinates: types.Coordinates,
@@ -64,6 +66,7 @@ pub const Location = struct {
         .coordinates = runtime.StructMember(types.Coordinates.Layout, 0),
         .altitude = runtime.ScalarMember(f32, 8),
     });
+    pub const toJson = runtime.toJson;
 };
 pub const Reading = struct {
     sequence: u32 = fields.sequence.default,
@@ -104,7 +107,9 @@ pub const Reading = struct {
     pub const update = Schema.update;
     pub const borrowMutable = Schema.borrowMutable;
     pub const verify = Schema.verify;
+    pub const toStruct = Schema.toStruct;
     pub const WriteOptions = runtime.WriteOptions;
+    pub const toJson = runtime.toJson;
 };
 pub const ReadingMessage = struct {
     current: types.ReadingPayload.Value = .none,
@@ -127,7 +132,9 @@ pub const ReadingMessage = struct {
     pub const update = Schema.update;
     pub const borrowMutable = Schema.borrowMutable;
     pub const verify = Schema.verify;
+    pub const toStruct = Schema.toStruct;
     pub const WriteOptions = runtime.WriteOptions;
+    pub const toJson = runtime.toJson;
 };
 pub const Temperature = struct {
     value: f32 = fields.value.default,
@@ -142,5 +149,7 @@ pub const Temperature = struct {
     pub const update = Schema.update;
     pub const borrowMutable = Schema.borrowMutable;
     pub const verify = Schema.verify;
+    pub const toStruct = Schema.toStruct;
     pub const WriteOptions = runtime.WriteOptions;
+    pub const toJson = runtime.toJson;
 };

@@ -31,7 +31,81 @@ const collision_schemas = [_][]const u8{
     "enum E:byte { HTTP=0, Http=1 }",
     "table T { borrowMutable:int; }",
     "struct Location { borrowMutable:int; }",
+    "table T { toJson:int; }",
+    "struct Location { toJson:int; }",
+    "table T { toStruct:int; }",
 };
+
+test "generated native values format and allocate JSON" {
+    var table: generated.Temperature = .{ .value = 7 };
+    const formatter = table.toJson(.{});
+    table.value = 8;
+    try std.testing.expectFmt("{\"value\":7}", "{f}", .{formatter});
+
+    const allocator = std.testing.allocator;
+    const coordinates: generated.Coordinates = .{ .latitude = 1, .longitude = 2 };
+    const formatting: std.json.Stringify.Options = .{ .whitespace = .indent_2 };
+    const json = try coordinates.toJson(.{
+        .allocator = allocator,
+        .stringify_options = formatting,
+    });
+    defer allocator.free(json);
+    try std.testing.expectEqualStrings("{\n  \"latitude\": 1,\n  \"longitude\": 2\n}", json);
+}
+
+fn expectDecodedJson(
+    value: anytype,
+    view: anytype,
+    formatting: std.json.Stringify.Options,
+) !void {
+    const Native = @TypeOf(value);
+    const allocator = std.testing.allocator;
+    const options = .{ .allocator = allocator, .stringify_options = formatting };
+    var decoded = try Native.toStruct(view, allocator);
+    defer decoded.deinit();
+    const native = try value.toJson(options);
+    defer allocator.free(native);
+    const materialized = try decoded.value.toJson(options);
+    defer allocator.free(materialized);
+    try std.testing.expectEqualStrings(native, materialized);
+    try std.testing.expectFmt(native, "{f}", .{
+        decoded.value.toJson(.{ .stringify_options = formatting }),
+    });
+}
+
+test "generated toStruct owns strings and bounds lazy vector reads" {
+    const Reading = generated.Reading;
+    const allocator = std.testing.allocator;
+    const value: Reading = .{ .tags = &.{"tag"} };
+    var storage: [128]u8 align(flatzz.storage_alignment) = undefined;
+    const bytes = try value.serialize(&storage, .{});
+    const view = try Reading.read(bytes);
+    var failing = std.testing.FailingAllocator.init(allocator, .{ .fail_index = 0 });
+    try std.testing.expectError(error.OutOfMemory, Reading.toStruct(view, failing.allocator()));
+    var decoded = try Reading.toStruct(view, allocator);
+    defer decoded.deinit();
+
+    const text = try view.tags.?.get(0);
+    const payload = @intFromPtr(text.ptr) - @intFromPtr(bytes.ptr);
+    const oversized = 64 * 1024 * 1024 + 1;
+    const expanded = try allocator.alloc(u8, payload + oversized + flatzz.string_terminator_size);
+    defer allocator.free(expanded);
+    @memset(expanded, 0);
+    @memcpy(expanded[0..bytes.len], bytes);
+    expanded[payload] = 0xff;
+    const prefix = expanded[payload - flatzz.sequence_length_size ..][0..flatzz.sequence_length_size];
+    inline for (.{ .{ 3, error.InvalidBuffer }, .{ oversized, error.WorkLimit } }) |case| {
+        std.mem.writeInt(u32, prefix, case[0], .little);
+        const borrowed = try Reading.read(expanded);
+        try std.testing.expectError(case[1], Reading.toStruct(borrowed, allocator));
+    }
+
+    const start = view.tags.?.payload_start;
+    std.mem.writeInt(u32, bytes[start..][0..flatzz.field_offset_size], 0, .little);
+    try std.testing.expectError(error.InvalidBuffer, Reading.toStruct(view, allocator));
+    @memset(bytes, 0);
+    try std.testing.expectEqualStrings("tag", decoded.value.tags.?[0]);
+}
 
 test "fresh Reading output builds verifies reads and mutates using only flatzz" {
     const Reading = generated.Reading;
@@ -74,6 +148,11 @@ test "fresh Reading output builds verifies reads and mutates using only flatzz" 
     const checked = try flatzz.Table.from(bytes, .root);
     try Reading.verify(checked, .{});
     const view = try Reading.read(checked);
+    try expectDecodedJson(value, view, .{
+        .emit_null_optional_fields = false,
+        .whitespace = .indent_2,
+    });
+    try std.testing.expectEqualDeep(value.calibration.?, try view.calibration.?.read());
     try std.testing.expectEqual(@as(u8, 1), @backingInt(view.status));
     try std.testing.expectEqual(@as(?f32, 0), view.temperature);
     try std.testing.expectEqual(@as(f32, 3), (try view.calibration.?.read()).gains[2]);
@@ -84,6 +163,7 @@ test "fresh Reading output builds verifies reads and mutates using only flatzz" 
     try std.testing.expectEqual(@as(f32, 2), try samples.get(1));
     try std.testing.expectEqualStrings("cd", try tags.get(1));
     const calibration = (try Reading.borrowMutable(table, .calibration)).?;
+    try std.testing.expectEqualDeep(value.calibration.?, try calibration.read());
     try (try calibration.get(.gains)).update(2, 4);
     try std.testing.expectEqual(@as(f32, 4), (try view.calibration.?.read()).gains[2]);
     try (try Reading.borrowMutable(bytes, .location)).?.update(.altitude, 9);
@@ -163,6 +243,7 @@ test "generated native child tables and table vectors serialize recursively" {
     try std.testing.expectEqualSlices(u8, bytes, owned.bytes);
     try cases.Packet.verify(bytes, .{});
     const view = try cases.Packet.read(bytes);
+    try expectDecodedJson(value, view, .{});
     try std.testing.expectEqualStrings("branch", (try cases.Node.read(view.child.?)).name.?);
     const nested = (try cases.Node.read(view.child.?)).next.?;
     try std.testing.expectEqualStrings("leaf", (try cases.Node.read(nested)).name.?);
@@ -200,6 +281,7 @@ test "generated native union payloads and recursive union graphs serialize" {
     try std.testing.expectEqualSlices(u8, bytes, owned.bytes);
     try generated.ReadingMessage.verify(bytes, .{});
     const view = try generated.ReadingMessage.read(bytes);
+    try expectDecodedJson(value, view, .{});
     try std.testing.expectEqual(
         temperature.value,
         (try generated.Temperature.read(view.current.temperature)).value,
@@ -217,7 +299,9 @@ test "generated native union payloads and recursive union graphs serialize" {
     defer recursive_owned.deinit(std.testing.allocator);
     try std.testing.expectEqualSlices(u8, recursive, recursive_owned.bytes);
     try cases.UnionNode.verify(recursive, .{});
-    const first = (try cases.UnionNode.read(recursive)).next.union_node;
+    const root_view = try cases.UnionNode.read(recursive);
+    try expectDecodedJson(root, root_view, .{});
+    const first = root_view.next.union_node;
     const second = (try cases.UnionNode.Schema.read(first)).next.union_node;
     try std.testing.expect((try cases.UnionNode.Schema.read(second)).next == .none);
 }

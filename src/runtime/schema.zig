@@ -39,6 +39,7 @@ const storage = @import("storage.zig");
 const field_access = @import("schema/field_access.zig");
 const unions = @import("unions.zig");
 const native_graph = @import("schema/native_graph.zig");
+const deserialize = @import("schema/deserialize.zig");
 
 const AccessError = errors.AccessError;
 const MutationError = errors.MutationError;
@@ -458,6 +459,16 @@ pub fn Schema(comptime Native: type, comptime descriptors: anytype) type {
                 );
             }
             return result;
+        }
+
+        /// Copy every known field of a borrowed view into an owned native table.
+        /// This copies strings, vectors, and child tables. Call `deinit()` on success
+        /// to release the entire result. Malformed fields and traversal limits return errors.
+        pub fn toStruct(
+            view: View,
+            allocator: std.mem.Allocator,
+        ) deserialize.Error!deserialize.Owned(Native) {
+            return deserialize.materialize(Native, Self, view, allocator);
         }
 
         /// Replace one present field without growing the buffer; return false for absence.

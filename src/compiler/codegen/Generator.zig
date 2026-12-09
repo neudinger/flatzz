@@ -33,7 +33,7 @@ const reserved_module_names = [_][]const u8{
 };
 
 const reserved_member_names = [_][]const u8{
-    "runtime", "types", "fields", "Schema", "Layout", "WriteOptions",
+    "runtime", "types", "fields", "Schema", "Layout", "WriteOptions", "toJson",
 };
 
 const schema_aliases = [_][]const u8{
@@ -497,6 +497,8 @@ pub fn object(self: *Generator, value: reflection.Object) !zast.StructDeclaratio
             ordered[field_index - 1].*,
         ))) return error.InvalidSchema;
         if (field.deprecated) continue;
+        if (!value.is_struct and std.mem.eql(u8, field.name, "toStruct"))
+            return error.NameCollision;
         for (reserved_member_names ++ schema_aliases) |reserved| {
             if (std.mem.eql(u8, field.name, reserved)) return error.NameCollision;
         }
@@ -537,10 +539,20 @@ pub fn object(self: *Generator, value: reflection.Object) !zast.StructDeclaratio
         }
         try self.appendBinding(
             &members,
+            "toStruct",
+            try syntax.access(Syntax.identifier("Schema"), "toStruct"),
+        );
+        try self.appendBinding(
+            &members,
             "WriteOptions",
             try syntax.access(Syntax.identifier("runtime"), "WriteOptions"),
         );
     }
+    try self.appendBinding(
+        &members,
+        "toJson",
+        try syntax.access(Syntax.identifier("runtime"), "toJson"),
+    );
     return .{ .members = members.items };
 }
 
